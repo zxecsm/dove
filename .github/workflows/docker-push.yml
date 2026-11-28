@@ -1,0 +1,79 @@
+name: Push Docker Image (Manual)
+
+# 手动触发：在 Actions 页面点击 “Run workflow”
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  packages: write # 推送 GHCR 需要写权限
+
+jobs:
+  build-and-push:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      # Checkout 仓库
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # 镜像名统一转小写，避免 GHCR 拒绝大写仓库名
+      - name: Prepare image name
+        id: image
+        run: echo "name=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+
+      # 获取动态版本号（格式如 20261128-a1b2c3d）
+      - name: Generate image tag
+        id: version
+        run: echo "tag=$(date +'%Y%m%d')-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+      # 设置多架构环境
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      # 登录 GHCR（使用内置 GITHUB_TOKEN）
+      - name: Login to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # 构建并推送多架构镜像（amd64 / arm64）
+      - name: Build and push multi-arch image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./
+          file: ./Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            ${{ steps.image.outputs.name }}:latest
+            ${{ steps.image.outputs.name }}:${{ steps.version.outputs.tag }}
+          labels: |
+            org.opencontainers.image.title=dove
+            org.opencontainers.image.description=飞鸽传书，阅后即焚
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      # 在 Actions 运行摘要里显示镜像地址
+      - name: Write summary
+        run: |
+          {
+            echo "### 已推送镜像"
+            echo ""
+            echo '```'
+            echo "${{ steps.image.outputs.name }}:latest"
+            echo "${{ steps.image.outputs.name }}:${{ steps.version.outputs.tag }}"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

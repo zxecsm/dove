@@ -1,12 +1,8 @@
-!(function (t, e) {
-  'object' == typeof exports && 'object' == typeof module
-    ? (module.exports = e())
-    : 'function' == typeof define && define.amd
-    ? define([], e)
-    : 'object' == typeof exports
-    ? (exports.jrQrcode = e())
-    : (t.jrQrcode = e());
-})(this, function () {
+/**
+ * jr-qrcode（UMD 版本改写为 ES Module）
+ * 仅保留浏览器端能力，导出 jrQrcode 对象。
+ */
+const jrQrcode = (function () {
   return (function (t) {
     function e(o) {
       if (r[o]) return r[o].exports;
@@ -953,4 +949,6 @@
       } catch (t) {}
     },
   ]);
-});
+})();
+
+export default jrQrcode;
